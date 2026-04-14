@@ -2,7 +2,7 @@ name: Blueskey Daily Pipeline
 
 on:
   schedule:
-    - cron: "0 3 * * *"   # 3am UTC = 6am EAT every day
+    - cron: "0 3 * * 1-6"  # 3am UTC = 6am EAT Monday–Saturday (Sunday is brief review day)
   workflow_dispatch:        # Manual trigger from GitHub Actions UI
     inputs:
       date_override:

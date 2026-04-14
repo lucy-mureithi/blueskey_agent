@@ -2,9 +2,9 @@
 AGENT 1: BRANDING AGENT
 Role: Strategist and Brand Guardian
 
-Monday: Generates the weekly campaign brief from the calendar, Intelligence flags,
+Sunday: Generates the weekly campaign brief from the calendar, Intelligence flags,
 and last week's Reporting summary. Saves to briefs/week-X-brief.md.
-Awaits Lue's approval via approve_brief.py before Content can run.
+Awaits Lue's approval via approve_brief.py before Content can run on Monday.
 
 Post days: Audits Content agent output against brand rules. Sets status to
 'ready' or 'needs_revision' in outputs/YYYY-MM-DD/status.json.
@@ -322,13 +322,13 @@ Return valid JSON only — no markdown, no extra text."""
     def run_daily(self) -> dict:
         logger.info(f"=== Branding Agent — Daily Run — {self.date_str} ===")
 
-        is_monday = self.now_eat.weekday() == 0
+        is_sunday = self.now_eat.weekday() == 6
         is_rest = str(self.today.get("profession", "")).strip().lower() == "rest day"
 
         result = {"date": self.date_str, "brief_generated": False, "audit": None}
 
-        if is_monday:
-            logger.info("Monday detected — generating weekly brief.")
+        if is_sunday:
+            logger.info("Sunday detected — generating weekly brief.")
             self.generate_weekly_brief()
             result["brief_generated"] = True
 
