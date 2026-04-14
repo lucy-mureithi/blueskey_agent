@@ -1,0 +1,18 @@
+===================================================
+BLUESKEY AI — MORNING BRIEFING
+Friday, 10 April 2026
+===================================================
+
+TODAY AT A GLANCE
+-----------------
+No calendar row found for today.
+
+BRIEF STATUS
+------------
+Week ? brief: NOT YET APPROVED — run approve_brief.py to unblock content
+
+INTELLIGENCE FLAGS
+------------------
+No intelligence flags written today.
+
+===================================================

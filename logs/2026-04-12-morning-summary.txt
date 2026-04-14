@@ -1,0 +1,53 @@
+===================================================
+BLUESKEY AI — MORNING BRIEFING
+Sunday, 12 April 2026
+===================================================
+
+TODAY AT A GLANCE
+-----------------
+Week:       2  |  Phase: Individual
+Scheduled:  Finance & Accounting
+Format:     Static
+Layer:      B - Things You Didnt Know
+CTA:        Which column surprised you most? Comment below
+
+BRIEF STATUS
+------------
+Week 2 brief: NOT YET APPROVED — run approve_brief.py to unblock content
+
+CONTENT STATUS
+--------------
+Status:  Not yet produced
+         (blocked — brief not approved)
+
+INTELLIGENCE FLAGS
+------------------
+21 flag(s) written today:
+  - aicpa-and-accounting-firm-leaders-declare-the-prof
+  - anthropic-launches-claude-managed-agents-in-public
+  - at-the-humanx-ai-conference-claude-emerged-as-the
+  - claude-cowork-plugins-now-perform-work-of-financia
+  - enterprise-ai-agent-deployments-are-racing-ahead-o
+  - fintech-global-reports-that-financial-regulators-i
+  - fintech-global-reports-that-regulators-are-applyin
+  - goldman-sachs-deploys-anthropic-s-claude-as-an-ai
+  - goldman-sachs-partners-with-anthropic-to-deploy-cl
+  - journal-of-accountancy-and-aicpa-warn-that-ai-is-e
+  - journal-of-accountancy-april-2026-reports-that-w
+  - microsoft-launches-finance-agents-in-microsoft-365
+  - openai-launches-gpt-5-4-with-native-autonomous-wor
+  - openai-publishes-strengthening-cyber-resilience
+  - outsystems-global-2026-state-of-ai-development-re
+  - south-africa-s-fsca-and-prudential-authority-joint
+  - south-african-fsca-and-prudential-authority-report
+  - stanford-hai-released-its-2026-ai-index-report-on
+  - stanford-hai-s-2026-ai-index-report-released-apri
+  - u-s-senators-sanders-and-ocasio-cortez-introduced
+  - us-congress-introduced-the-ai-data-center-moratori
+
+WEEK 2 SNAPSHOT
+----------------
+Produced so far:  0 / 4 post days
+Posted so far:    0 / 4 post days
+
+===================================================

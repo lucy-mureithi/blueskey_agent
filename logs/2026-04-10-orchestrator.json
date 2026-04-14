@@ -1,0 +1,39 @@
+{
+  "date": "2026-04-10",
+  "started_at": "2026-04-10T20:15:35.011052+03:00",
+  "agents": {
+    "intelligence": {
+      "date": "2026-04-10",
+      "queries_run": 7,
+      "items_found": 0,
+      "items_flagged": 0,
+      "flag_files": [],
+      "all_items": []
+    },
+    "branding": {
+      "date": "2026-04-10",
+      "brief_generated": false,
+      "audit": {
+        "status": "no_content",
+        "flags": []
+      }
+    },
+    "content": {
+      "status": "blocked",
+      "reason": "Week ? brief not approved."
+    },
+    "reporting": {
+      "date": "2026-04-10",
+      "daily_log": {
+        "date": "2026-04-10",
+        "planned": "No calendar entry",
+        "content_status": "no_calendar_entry",
+        "posted": "no",
+        "notes": "Date not found in blueskey_calendar.csv"
+      },
+      "screenshots_processed": 0,
+      "weekly_report_generated": false
+    }
+  },
+  "finished_at": "2026-04-10T20:19:26.207019+03:00"
+}

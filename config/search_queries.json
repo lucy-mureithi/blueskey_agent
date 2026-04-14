@@ -1,0 +1,15 @@
+{
+  "daily_queries": [
+    "AI news today {date}",
+    "AI tools for professionals {date}",
+    "AI regulation Africa Kenya {date}",
+    "Anthropic Claude updates {date}",
+    "AI productivity tools {date}",
+    "AI replacing jobs {profession} {date}",
+    "OpenAI Google AI updates {date}"
+  ],
+  "placeholders": {
+    "date": "injected at runtime — format YYYY-MM-DD",
+    "profession": "rotated daily — L&D trainer | finance professional | project manager"
+  }
+}
