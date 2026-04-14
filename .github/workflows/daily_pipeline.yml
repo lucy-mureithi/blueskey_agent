@@ -1,0 +1,74 @@
+name: Blueskey Daily Pipeline
+
+on:
+  schedule:
+    - cron: "0 3 * * *"   # 3am UTC = 6am EAT every day
+  workflow_dispatch:        # Manual trigger from GitHub Actions UI
+    inputs:
+      date_override:
+        description: "Run for a specific date (YYYY-MM-DD). Leave blank for today."
+        required: false
+        default: ""
+
+jobs:
+  run-pipeline:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+          cache: "pip"
+
+      - name: Install dependencies
+        run: pip install -r requirements.txt
+
+      - name: Run orchestrator
+        env:
+          ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
+          GMAIL_SENDER: ${{ secrets.GMAIL_SENDER }}
+          GMAIL_APP_PASSWORD: ${{ secrets.GMAIL_APP_PASSWORD }}
+          GMAIL_RECIPIENT: ${{ secrets.GMAIL_RECIPIENT }}
+        run: |
+          if [ -n "${{ github.event.inputs.date_override }}" ]; then
+            python3 -c "
+          import orchestrator, sys
+          orchestrator.run(date_override='${{ github.event.inputs.date_override }}')
+          "
+          else
+            python3 orchestrator.py
+          fi
+
+      - name: Commit outputs to repository
+        if: always()
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "github-actions[bot]@users.noreply.github.com"
+          # -f needed for paths ignored in .gitignore (outputs/, *.log)
+          git add -f \
+            outputs/ \
+            intelligence/ \
+            briefs/ \
+            reports/ \
+            logs/
+          # Only commit if there is something new
+          if git diff --cached --quiet; then
+            echo "No new outputs to commit."
+          else
+            RUN_DATE=$(date -u +"%Y-%m-%d")
+            git commit -m "chore: daily pipeline outputs ${RUN_DATE} [skip ci]"
+            git push
+          fi
+
+      - name: Upload logs as artifact (backup)
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: pipeline-logs-${{ github.run_id }}
+          path: logs/
+          retention-days: 30
