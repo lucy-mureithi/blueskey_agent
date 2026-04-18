@@ -37,6 +37,7 @@ class ContentAgent:
         # Load static configs
         self.brand_rules = Path("config/brand_rules.md").read_text()
         self.audience_profiles = Path("config/audience_profiles.md").read_text()
+        self.lue_voice = self._load_lue_voice()
 
         # Load today's calendar row
         self.today = self._load_today_calendar()
@@ -66,6 +67,20 @@ class ContentAgent:
             logger.warning(f"No calendar row found for {self.date_str}.")
             return {}
         return rows.iloc[0].to_dict()
+
+    def _load_lue_voice(self) -> str:
+        """Load config/lue_voice.md. Warns and returns empty string if missing or unfilled."""
+        voice_path = Path("config/lue_voice.md")
+        if not voice_path.exists():
+            logger.warning("Voice reference not found — content quality will be reduced")
+            return ""
+        text = voice_path.read_text().strip()
+        # Treat the file as empty if every non-header line is a placeholder
+        non_header_lines = [l for l in text.splitlines() if l.strip() and not l.startswith("#")]
+        if all("[Fill in" in l for l in non_header_lines):
+            logger.warning("Voice reference not found — content quality will be reduced")
+            return ""
+        return text
 
     def _load_branding_brief(self) -> str:
         """Load this week's brief only if Lue has approved it."""
@@ -110,18 +125,27 @@ class ContentAgent:
     # ------------------------------------------------------------------
 
     def _build_system_prompt(self) -> str:
-        return f"""You are the Content Agent for Blueskey AI — an AI training startup founded by Lucy Mureithi (Lue), based in Nairobi, Kenya.
+        if self.lue_voice:
+            voice_section = f"""LUE'S VOICE REFERENCE:
+The following is Lue's actual voice guide — her phrases, hooks, CTAs, and example scripts.
+Study it carefully and match her style exactly before writing anything.
 
-Your job is to write complete, ready-to-post content that sounds exactly like Lue.
-
-LUE'S VOICE:
+{self.lue_voice}"""
+        else:
+            voice_section = """LUE'S VOICE (fallback — fill in config/lue_voice.md for better results):
 - Direct and slightly provocative — "here are things you may be sleeping on"
 - Warm but no-nonsense — like a sharp colleague who is always 3 steps ahead
 - Upskilling tone, not influencer tone — credible, not performative
 - African context, global relevance
 - Never corporate-speak. Never passive voice. Never "let me know your thoughts."
 - Speaks to ONE specific profession at a time — never generic
-- Shows the work — doesn't just describe it
+- Shows the work — doesn't just describe it"""
+
+        return f"""You are the Content Agent for Blueskey AI — an AI training startup founded by Lucy Mureithi (Lue), based in Nairobi, Kenya.
+
+Your job is to write complete, ready-to-post content that sounds exactly like Lue.
+
+{voice_section}
 
 BRAND RULES:
 {self.brand_rules}
@@ -294,38 +318,61 @@ Do not add a title or preamble. Start directly with the opening line."""
 
     def _generate_linkedin_carousel(self, calendar_context: str) -> str:
         is_saturday = str(self.today.get("profession", "")).strip().lower() == "all professions"
-        swahili_note = "\n- Final slide must include at least one Swahili sentence naturally" if is_saturday else ""
+        swahili_note = "\n- One slide must include at least one Swahili sentence naturally" if is_saturday else ""
 
         prompt = f"""{calendar_context}
 
-Write a complete LinkedIn CAROUSEL for Blueskey AI. Each slide is a separate card in a swipeable post.
+Write a LinkedIn CAROUSEL COPY BRIEF for Blueskey AI. This is structured slide-by-slide copy, ready to paste directly into a Canva template.
 
-STRUCTURE:
-- SLIDE 1 (Hook): Sharp opening line — makes them swipe. Names the profession. No preamble.
-- SLIDES 2-6 (Body): One point per slide. Each slide = one idea, max 3 short lines. Build on the previous slide.
-- FINAL SLIDE (CTA): The exercise from the calendar row condensed to 2-3 lines + one question that drives comments + 3-5 hashtags.{swahili_note}
+VOICE:
+- Lue's voice — direct, warm, slightly provocative. Same energy as the TikTok script but adapted for LinkedIn's professional register.
+- LinkedIn readers pause and read. They don't scroll as fast. Each slide can breathe slightly more than TikTok.
+- Still no corporate language. Still no passive voice. Still profession-specific throughout.{swahili_note}
+
+SLIDE STRUCTURE (maximum 8 slides):
+- SLIDE 1 — HOOK: One sharp line. Names the profession. Makes them swipe. No preamble.
+- SLIDE 2 — PROBLEM: The pain point or assumption you're dissolving. One idea, 2-3 lines max.
+- SLIDES 3–6 — BODY: One point per slide. Each = one idea. Build on the previous. Max 3 short lines per slide.
+- SLIDE 7 — EXERCISE: Exactly what to do. Name Claude specifically. Real task, not hypothetical.
+- SLIDE 8 — CTA: Close with the CTA from the calendar row. One question that drives comments.
 
 RULES:
-- Each slide must stand alone — readable without context from other slides
-- Direct, specific, profession-focused — never generic
-- Same voice as TikTok but slightly more considered — LinkedIn readers pause, they don't scroll as fast
-- Name Claude specifically in the exercise slide
-- No corporate language. No "I am excited to share."
+- Each slide must stand alone — readable without context from surrounding slides
+- Label every slide with its role (HOOK, PROBLEM, BODY, EXERCISE, CTA)
+- Keep copy tight — this goes on visual cards, not a blog post
+- Name Claude specifically in the exercise slide — never "an AI tool"
+- No preamble, no title — start directly with SLIDE 1
 
-FORMAT:
-Label each slide clearly and keep copy tight:
+AFTER THE SLIDES, ADD:
+
+CAPTION:
+[LinkedIn post caption — 2-4 sentences summarising the carousel, written in Lue's voice. End with a question. Include 3-5 hashtags at the end.]
+
+CANVA NOTES:
+[One line per slide where emphasis or tone needs to be flagged for the designer — e.g. "Slide 1: bold contrast, short line dominates the card" or "Slide 7: screen recording visual works here"]
+
+FORMAT — use this exactly:
 
 SLIDE 1 — HOOK
 [text]
 
-SLIDE 2
+SLIDE 2 — PROBLEM
 [text]
 
-...through to the final slide."""
+SLIDE 3 — [role]
+[text]
+
+...
+
+CAPTION:
+[text]
+
+CANVA NOTES:
+[text]"""
 
         message = self.client.messages.create(
             model=self.MODEL,
-            max_tokens=1024,
+            max_tokens=1500,
             system=self._build_system_prompt(),
             messages=[{"role": "user", "content": prompt}],
         )
@@ -396,7 +443,7 @@ Keep the brief practical and specific — the designer should be able to execute
 
         (output_dir / "tiktok_script.md").write_text(override_banner + self._fix_hashtags(tiktok))
         if linkedin is not None:
-            (output_dir / "linkedin_post.md").write_text(override_banner + self._fix_hashtags(linkedin))
+            (output_dir / "linkedin_copy_brief.md").write_text(override_banner + self._fix_hashtags(linkedin))
 
         logger.info(f"Outputs saved to {output_dir}/")
         return output_dir
@@ -486,5 +533,5 @@ if __name__ == "__main__":
             print("NOTE: Intelligence override active — scheduled content replaced.")
         print(f"\nOutputs written to: {result['output_dir']}/")
         print("  - tiktok_script.md")
-        print("  - linkedin_post.md")
+        print("  - linkedin_copy_brief.md")
         print("  - canva_brief.md")

@@ -141,26 +141,63 @@ class ReportingAgent:
             content_status = "not_produced"
             notes_parts.append("No output folder found — Content Agent may not have run")
 
+        engagement = self._load_engagement(output_dir)
+
         log_data = {
             "date": self.date_str,
             "planned": f"Day {day_num} — {profession} — {series}",
             "content_status": content_status,
             "posted": posted,
             "notes": "; ".join(notes_parts) if notes_parts else "—",
+            "engagement": engagement,
         }
         self._write_daily_log(log_data)
         logger.info(f"Daily log written: {self.date_str} | status={content_status} | posted={posted}")
+        if engagement:
+            logger.info(f"  Engagement data logged: {len(engagement)} metric(s)")
         return log_data
+
+    def _load_engagement(self, output_dir: Path) -> list[dict]:
+        """Read engagement.txt from the output folder if it exists.
+
+        Expected format — one metric per line:
+            platform, metric, value
+        e.g.
+            tiktok, views, 1240
+            linkedin, likes, 34
+        Lines starting with # are ignored. Malformed lines are skipped with a warning.
+        """
+        engagement_file = output_dir / "engagement.txt"
+        if not engagement_file.exists():
+            return []
+
+        records = []
+        for i, line in enumerate(engagement_file.read_text().splitlines(), start=1):
+            line = line.strip()
+            if not line or line.startswith("#"):
+                continue
+            parts = [p.strip() for p in line.split(",")]
+            if len(parts) != 3:
+                logger.warning(f"engagement.txt line {i} skipped — expected 3 fields, got {len(parts)}: {line!r}")
+                continue
+            records.append({"platform": parts[0], "metric": parts[1], "value": parts[2]})
+
+        return records
 
     def _write_daily_log(self, data: dict):
         log_path = Path("reports/daily") / f"{self.date_str}.md"
-        content = f"""DATE: {data['date']}
-PLANNED: {data['planned']}
-CONTENT STATUS: {data['content_status']}
-POSTED: {data['posted']}
-NOTES: {data['notes']}
-"""
-        log_path.write_text(content)
+        lines = [
+            f"DATE: {data['date']}",
+            f"PLANNED: {data['planned']}",
+            f"CONTENT STATUS: {data['content_status']}",
+            f"POSTED: {data['posted']}",
+            f"NOTES: {data['notes']}",
+        ]
+        if data.get("engagement"):
+            lines.append("ENGAGEMENT:")
+            for e in data["engagement"]:
+                lines.append(f"  {e['platform']}, {e['metric']}, {e['value']}")
+        log_path.write_text("\n".join(lines) + "\n")
 
     # ------------------------------------------------------------------
     # Screenshot processor (vision API)
@@ -286,6 +323,121 @@ Return valid JSON only — no markdown, no extra text. Extract exactly what you 
         return json.loads(cleaned)
 
     # ------------------------------------------------------------------
+    # Weekly summary (Sundays) — plain-text table for morning email
+    # ------------------------------------------------------------------
+
+    def _load_pipeline_this_week(self) -> list[dict]:
+        """Read pipeline/leads_log.md and return rows whose Date falls within the last 7 days.
+
+        Parses the markdown table. Skips the header, separator, and any row containing
+        '[EXAMPLE'. Returns a list of dicts keyed by column name.
+        """
+        log_path = Path("pipeline") / "leads_log.md"
+        if not log_path.exists():
+            return []
+
+        cutoff = (self.now_eat - timedelta(days=7)).date()
+        rows = []
+
+        for line in log_path.read_text().splitlines():
+            line = line.strip()
+            # Only process table data rows (start and end with |, not separator lines)
+            if not (line.startswith("|") and line.endswith("|")):
+                continue
+            if set(line.replace("|", "").replace("-", "").replace(" ", "")) == set():
+                continue  # separator row
+
+            cells = [c.strip() for c in line.strip("|").split("|")]
+            if len(cells) < 6:
+                continue
+            if cells[0].lower() == "date":
+                continue  # header row
+            if "[EXAMPLE" in cells[1]:
+                continue  # example row
+
+            try:
+                row_date = datetime.strptime(cells[0], "%Y-%m-%d").date()
+            except ValueError:
+                continue
+
+            if row_date >= cutoff:
+                rows.append({
+                    "date": cells[0],
+                    "organisation": cells[1],
+                    "source": cells[2],
+                    "action_taken": cells[3],
+                    "status": cells[4],
+                    "notes": cells[5] if len(cells) > 5 else "",
+                })
+
+        return rows
+
+    def generate_weekly_summary(self) -> str:
+        """Write reports/weekly_summary.md — one row per post day this week,
+        plus a pipeline section.
+
+        Saved to reports/weekly_summary.md (overwritten each Sunday).
+        Returns the file path as a string.
+        """
+        week_rows = self._load_week_calendar(self.week_num)
+        post_rows = [r for r in week_rows if str(r.get("profession", "")).strip().lower() != "rest day"]
+
+        lines = []
+        lines.append(f"WEEK {self.week_num} SUMMARY — Blueskey AI")
+        lines.append(f"Period: {week_rows[0]['date'] if week_rows else '?'} to {week_rows[-1]['date'] if week_rows else '?'}")
+        lines.append("")
+
+        for row in post_rows:
+            date = str(row.get("date", ""))
+            profession = str(row.get("profession", "")).strip()
+            output_dir = Path("outputs") / date
+
+            produced = "yes" if (output_dir / "tiktok_script.md").exists() else "no"
+
+            posted = "no"
+            status_file = output_dir / "status.json"
+            if status_file.exists():
+                try:
+                    status_data = json.loads(status_file.read_text())
+                    if status_data.get("posted") is True:
+                        posted = "yes"
+                except (json.JSONDecodeError, ValueError):
+                    pass
+
+            engagement = self._load_engagement(output_dir)
+
+            lines.append(f"{date} | {profession}")
+            lines.append(f"  Produced: {produced}  |  Posted: {posted}")
+            if engagement:
+                for e in engagement:
+                    lines.append(f"  {e['platform']}, {e['metric']}, {e['value']}")
+            else:
+                lines.append("  No engagement data")
+            lines.append("")
+
+        # Pipeline section
+        lines.append("PIPELINE THIS WEEK")
+        lines.append("-" * 18)
+        pipeline_rows = self._load_pipeline_this_week()
+        if pipeline_rows:
+            for r in pipeline_rows:
+                lines.append(f"{r['date']} | {r['organisation']} | {r['source']}")
+                lines.append(f"  Action: {r['action_taken']}")
+                lines.append(f"  Status: {r['status']}")
+                if r["notes"]:
+                    lines.append(f"  Notes:  {r['notes']}")
+                lines.append("")
+        else:
+            lines.append("No pipeline activity logged this week.")
+            lines.append("")
+
+        Path("reports").mkdir(exist_ok=True)
+        summary_path = Path("reports") / "weekly_summary.md"
+        summary_path.write_text("\n".join(lines))
+        logger.info(f"Weekly summary saved: {summary_path}")
+        return str(summary_path)
+
+    # ------------------------------------------------------------------
     # Weekly report generator (Sundays)
     # ------------------------------------------------------------------
 
@@ -396,18 +548,30 @@ RULES:
 
     def _parse_daily_log(self, text: str, date: str) -> dict:
         """Parse a daily log markdown file back into a dict."""
-        result = {"date": date, "planned": "", "content_status": "", "posted": "", "notes": ""}
+        result = {"date": date, "planned": "", "content_status": "", "posted": "", "notes": "", "engagement": []}
+        in_engagement = False
         for line in text.splitlines():
             if line.startswith("DATE:"):
                 result["date"] = line[5:].strip()
+                in_engagement = False
             elif line.startswith("PLANNED:"):
                 result["planned"] = line[8:].strip()
+                in_engagement = False
             elif line.startswith("CONTENT STATUS:"):
                 result["content_status"] = line[15:].strip()
+                in_engagement = False
             elif line.startswith("POSTED:"):
                 result["posted"] = line[7:].strip()
+                in_engagement = False
             elif line.startswith("NOTES:"):
                 result["notes"] = line[6:].strip()
+                in_engagement = False
+            elif line.startswith("ENGAGEMENT:"):
+                in_engagement = True
+            elif in_engagement and line.startswith("  "):
+                parts = [p.strip() for p in line.split(",")]
+                if len(parts) == 3:
+                    result["engagement"].append({"platform": parts[0], "metric": parts[1], "value": parts[2]})
         return result
 
     def _load_week_metrics(self, week_rows: list[dict]) -> str:
@@ -475,10 +639,11 @@ RULES:
         if extracted:
             logger.info(f"Processed {len(extracted)} screenshot(s) from inbox/")
 
-        # 3. Sundays: generate weekly report
+        # 3. Sundays: generate weekly summary + full weekly report
         is_sunday = self.now_eat.weekday() == 6
         if is_sunday:
-            logger.info("Sunday detected — generating weekly report.")
+            logger.info("Sunday detected — generating weekly summary and weekly report.")
+            self.generate_weekly_summary()
             self.generate_weekly_report()
             result["weekly_report_generated"] = True
 

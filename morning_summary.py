@@ -81,7 +81,7 @@ class MorningSummary:
         if not output_dir.exists():
             return {"status": "not_produced", "files": [], "output_dir": str(output_dir)}
 
-        files = [f for f in ["tiktok_script.md", "linkedin_post.md"] if (output_dir / f).exists()]
+        files = [f for f in ["tiktok_script.md", "linkedin_copy_brief.md"] if (output_dir / f).exists()]
 
         audit = None
         status_json = output_dir / "status.json"
@@ -116,6 +116,44 @@ class MorningSummary:
             flags.append({"slug": path.stem[len(self.date_str) + 1:], "score": score})
 
         return flags
+
+    def _content_files_text(self) -> str:
+        """Return the full text of today's TikTok script and LinkedIn post, if they exist."""
+        output_dir = Path("outputs") / self.date_str
+        sections = []
+
+        for filename, label in [
+            ("tiktok_script.md", "TIKTOK SCRIPT"),
+            ("linkedin_copy_brief.md", "LINKEDIN COPY BRIEF"),
+        ]:
+            path = output_dir / filename
+            if path.exists():
+                sections.append(f"{label}\n{'-' * len(label)}\n{path.read_text().strip()}")
+
+        return "\n\n".join(sections)
+
+    def _is_monday(self) -> bool:
+        return self.now_eat.weekday() == 0
+
+    def _is_friday(self) -> bool:
+        return self.now_eat.weekday() == 4
+
+    def _linkedin_signals_text(self) -> str | None:
+        """Read today's LinkedIn signals file if it exists. Returns None if missing."""
+        path = Path("intelligence") / f"{self.date_str}-linkedin-signals.md"
+        if not path.exists():
+            return None
+        return path.read_text().strip()
+
+    def _is_sunday(self) -> bool:
+        return self.now_eat.weekday() == 6
+
+    def _weekly_summary_text(self) -> str | None:
+        """Read reports/weekly_summary.md if it exists. Returns None if not found."""
+        path = Path("reports") / "weekly_summary.md"
+        if not path.exists():
+            return None
+        return path.read_text().strip()
 
     def _weekly_snapshot(self) -> dict:
         """Counts produced/posted days so far this week."""
@@ -232,6 +270,15 @@ class MorningSummary:
         else:
             lines.append("No intelligence flags written today.")
 
+        # --- LinkedIn opportunities (Mondays only) ---
+        if self._is_monday():
+            linkedin_text = self._linkedin_signals_text()
+            if linkedin_text:
+                lines.append("")
+                lines.append("LINKEDIN OPPORTUNITIES THIS WEEK")
+                lines.append("-" * 32)
+                lines.append(linkedin_text)
+
         # --- Weekly snapshot ---
         snap = self._weekly_snapshot()
         if snap:
@@ -240,6 +287,22 @@ class MorningSummary:
             lines.append("-" * 16)
             lines.append(f"Produced so far:  {snap['produced_so_far']} / {snap['total_post_days']} post days")
             lines.append(f"Posted so far:    {snap['posted_so_far']} / {snap['total_post_days']} post days")
+
+        # --- IP extract reminder (Fridays only) ---
+        if self._is_friday():
+            lines.append("")
+            lines.append("IP EXTRACT — check ip/weekly_extracts.md for this week's framework insight.")
+
+        # --- This week at a glance (Sundays only) ---
+        if self._is_sunday():
+            lines.append("")
+            lines.append("THIS WEEK AT A GLANCE")
+            lines.append("-" * 21)
+            weekly_text = self._weekly_summary_text()
+            if weekly_text:
+                lines.append(weekly_text)
+            else:
+                lines.append("weekly_summary.md not found — Reporting Agent may not have run yet.")
 
         lines.append("")
         lines.append("=" * 51)
@@ -295,11 +358,26 @@ class MorningSummary:
         summary_path.write_text(summary_text)
         logger.info(f"Morning summary saved to {summary_path}")
 
-        # Send email
+        # Send email — append full content files inline so they are readable from the inbox
         day_name = self.now_eat.strftime("%A")
         date_formatted = self.now_eat.strftime("%-d %B")
         subject = f"Blueskey AI — {day_name} {date_formatted} Morning Briefing"
-        self.send_email(subject, summary_text)
+
+        content_text = self._content_files_text()
+        if content_text:
+            email_body = (
+                summary_text
+                + "\n\n"
+                + "=" * 51
+                + "\nCONTENT — READY TO REVIEW\n"
+                + "=" * 51
+                + "\n\n"
+                + content_text
+            )
+        else:
+            email_body = summary_text
+
+        self.send_email(subject, email_body)
 
         return {"date": self.date_str, "summary_path": str(summary_path)}
 

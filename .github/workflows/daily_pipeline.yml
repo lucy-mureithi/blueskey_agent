@@ -53,6 +53,7 @@ jobs:
           git add -f \
             intelligence/ \
             briefs/ \
+            outputs/ \
             reports/ \
             logs/
           # Only commit if there is something new

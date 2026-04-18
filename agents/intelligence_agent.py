@@ -283,6 +283,155 @@ ACTION REQUIRED FROM LUE:
         return str(filepath)
 
     # ------------------------------------------------------------------
+    # LinkedIn signal scan (Mondays only)
+    # ------------------------------------------------------------------
+
+    LINKEDIN_QUERIES = [
+        "Kenya AI adoption organisations LinkedIn 2026",
+        "East Africa AI training workplace LinkedIn site:linkedin.com",
+        "AI integration Kenya jobs hiring 2026",
+        "Africa AI digital transformation LinkedIn discussions 2026",
+    ]
+
+    def _scan_linkedin_signals(self) -> str:
+        """Run 4 LinkedIn-targeted searches and save results to
+        intelligence/YYYY-MM-DD-linkedin-signals.md.
+        Returns the file path as a string.
+        """
+        logger.info("Monday detected — running LinkedIn signal scan.")
+        results = []
+
+        for i, query in enumerate(self.LINKEDIN_QUERIES):
+            if i > 0:
+                time.sleep(30)
+            logger.info(f"LinkedIn search: {query}")
+
+            prompt = f"""You are the Intelligence Agent for Blueskey AI — an AI training and consulting startup based in Nairobi, Kenya. Blueskey trains professionals (L&D trainers, finance teams, project managers) and organisations to use AI in real work.
+
+TODAY: {self.date_str}
+
+YOUR TASK:
+1. Search the web for: "{query}"
+2. From the real results, identify up to 3 distinct signals — organisations, job postings, LinkedIn discussions, or posts that are relevant to Blueskey AI's work.
+3. For each signal return a JSON object as specified below.
+
+Only report real results you actually found. If nothing relevant is found, return an empty array [].
+
+Return a valid JSON array only — no markdown, no extra text:
+[
+  {{
+    "source": "Organisation name, person, or publication",
+    "summary": "One sentence — what they posted, shared, or announced",
+    "relevance": "One sentence — why this matters to Blueskey AI (training angle, consulting opportunity, competitor move, audience signal)",
+    "action": "comment|connect|DM"
+  }}
+]"""
+
+            messages = [{"role": "user", "content": prompt}]
+            raw = self._run_with_web_search(messages)
+
+            try:
+                cleaned = re.sub(r"```json\n?|\n?```", "", raw).strip()
+                start = cleaned.find("[")
+                end = cleaned.rfind("]") + 1
+                if start >= 0 and end > start:
+                    items = json.loads(cleaned[start:end])
+                    results.extend(items)
+            except (json.JSONDecodeError, ValueError) as e:
+                logger.warning(f"Could not parse LinkedIn search response: {e}\nRaw: {raw[:300]}")
+
+        # Write output file
+        Path("intelligence").mkdir(exist_ok=True)
+        output_path = Path("intelligence") / f"{self.date_str}-linkedin-signals.md"
+
+        lines = [f"# LinkedIn Signals — {self.date_str}", ""]
+
+        if results:
+            for item in results:
+                lines.append(f"## {item.get('source', 'Unknown')}")
+                lines.append(f"Summary: {item.get('summary', '')}")
+                lines.append(f"Relevance: {item.get('relevance', '')}")
+                lines.append(f"Action: {item.get('action', '')}")
+                lines.append("")
+        else:
+            lines.append("No LinkedIn signals found today.")
+            lines.append("")
+
+        output_path.write_text("\n".join(lines))
+        logger.info(f"LinkedIn signals saved: {output_path.name} ({len(results)} result(s))")
+        return str(output_path)
+
+    # ------------------------------------------------------------------
+    # IP extraction (Fridays only)
+    # ------------------------------------------------------------------
+
+    def _extract_ip_insight(self) -> None:
+        """Read this week's TikTok scripts and extract one reusable framework or
+        principle. Appends the result to ip/weekly_extracts.md.
+        """
+        logger.info("Friday detected — running IP extraction.")
+
+        # Collect tiktok scripts from this week's output folders
+        week_rows = self._load_today_calendar()  # gives us week number context
+        df = pd.read_csv("data/blueskey_calendar.csv")
+        week_num = self.today_context.get("week")
+        if week_num:
+            week_dates = df[df["week"] == int(week_num)]["date"].tolist()
+        else:
+            # Fallback: last 7 days
+            week_dates = [
+                (self.now_eat - timedelta(days=i)).strftime("%Y-%m-%d")
+                for i in range(7)
+            ]
+
+        scripts = {}
+        for date in week_dates:
+            script_path = Path("outputs") / str(date) / "tiktok_script.md"
+            if script_path.exists():
+                scripts[str(date)] = script_path.read_text().strip()
+
+        Path("ip").mkdir(exist_ok=True)
+        extracts_path = Path("ip") / "weekly_extracts.md"
+
+        week_label = f"Week of {self.date_str}"
+
+        if not scripts:
+            logger.info("No TikTok scripts found this week — logging empty extract.")
+            entry = f"\n## {week_label}\nNo content found for IP extraction this week.\n"
+            with open(extracts_path, "a") as f:
+                f.write(entry)
+            return
+
+        scripts_block = "\n\n---\n\n".join(
+            f"[{date}]\n{text}" for date, text in sorted(scripts.items())
+        )
+
+        prompt = f"""You are analysing content created by Lue, founder of Blueskey Tech, an AI consulting company in Nairobi. Read these TikTok scripts and identify ONE reusable framework, principle, or methodology demonstrated across them. Describe it in one clear paragraph. Be specific — name the framework if one is implied. Do not invent content that is not in the scripts.
+
+SCRIPTS:
+
+{scripts_block}"""
+
+        message = self.client.messages.create(
+            model=self.MODEL,
+            max_tokens=512,
+            messages=[{"role": "user", "content": prompt}],
+        )
+        insight = message.content[0].text.strip()
+        source_dates = ", ".join(sorted(scripts.keys()))
+
+        entry = (
+            f"\n## {week_label}\n"
+            f"{insight}\n"
+            f"Source content: {source_dates}\n"
+        )
+
+        with open(extracts_path, "a") as f:
+            f.write(entry)
+
+        logger.info(f"IP extract appended to {extracts_path}")
+
+    # ------------------------------------------------------------------
     # Main daily run
     # ------------------------------------------------------------------
 
@@ -340,6 +489,25 @@ ACTION REQUIRED FROM LUE:
         else:
             logger.info("No flags today — nothing scored 8 or above.")
 
+        # LinkedIn signal scan — Mondays only
+        linkedin_signal_file = None
+        is_monday = self.now_eat.weekday() == 0
+        if is_monday:
+            try:
+                linkedin_signal_file = self._scan_linkedin_signals()
+            except Exception as e:
+                logger.error(f"LinkedIn signal scan failed: {e}")
+
+        # IP extraction — Fridays only
+        ip_extract_written = False
+        is_friday = self.now_eat.weekday() == 4
+        if is_friday:
+            try:
+                self._extract_ip_insight()
+                ip_extract_written = True
+            except Exception as e:
+                logger.error(f"IP extraction failed: {e}")
+
         summary = {
             "date": self.date_str,
             "queries_run": len(queries),
@@ -347,6 +515,8 @@ ACTION REQUIRED FROM LUE:
             "items_flagged": len(flagged),
             "flag_files": flag_paths,
             "all_items": all_items,
+            "linkedin_signals_file": linkedin_signal_file,
+            "ip_extract_written": ip_extract_written,
         }
 
         logger.info(f"=== Run complete: {len(all_items)} found, {len(flagged)} flagged ===")
