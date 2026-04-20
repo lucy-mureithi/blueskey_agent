@@ -1,12 +1,13 @@
 {
-  "daily_queries": [
+  "post_day_queries": [
     "AI news today {date}",
     "AI tools for professionals {date}",
     "AI regulation Africa Kenya {date}",
-    "Anthropic Claude updates {date}",
-    "AI productivity tools {date}",
-    "AI replacing jobs {profession} {date}",
-    "OpenAI Google AI updates {date}"
+    "AI replacing jobs {profession} {date}"
+  ],
+  "rest_day_queries": [
+    "AI news Kenya {date}",
+    "AI tools for professionals {date}"
   ],
   "placeholders": {
     "date": "injected at runtime — format YYYY-MM-DD",

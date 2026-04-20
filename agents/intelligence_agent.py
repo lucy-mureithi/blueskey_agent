@@ -46,7 +46,7 @@ class IntelligenceAgent:
         self.brand_rules = Path("config/brand_rules.md").read_text()
         self.audience_profiles = Path("config/audience_profiles.md").read_text()
         with open("config/search_queries.json") as f:
-            self.query_templates = json.load(f)["daily_queries"]
+            self.query_config = json.load(f)
 
         # Load today's calendar row for context
         self.today_context = self._load_today_calendar()
@@ -84,11 +84,18 @@ class IntelligenceAgent:
 
     def _build_queries(self) -> list[str]:
         profession = str(self.today_context.get("profession", "business professional"))
+        is_rest_day = profession.lower() == "rest day" or self.now_eat.weekday() in (1, 6)  # Tuesday=1, Sunday=6
         if profession.lower() == "rest day" or not profession:
             profession = "business professional"
+
+        templates = (
+            self.query_config["rest_day_queries"]
+            if is_rest_day
+            else self.query_config["post_day_queries"]
+        )
         return [
             q.replace("{date}", self.date_str).replace("{profession}", profession)
-            for q in self.query_templates
+            for q in templates
         ]
 
     # ------------------------------------------------------------------
@@ -438,7 +445,7 @@ SCRIPTS:
     def run_daily(self) -> dict:
         """
         Full daily run:
-        1. Build the 7 search queries for today
+        1. Build queries for today (2 on rest days, 4 on post days)
         2. Search + score each query via Claude web search
         3. Deduplicate results
         4. Write flag files for items scoring >= 8
