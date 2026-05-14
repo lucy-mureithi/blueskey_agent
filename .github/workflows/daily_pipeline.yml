@@ -1,9 +1,10 @@
 name: Blueskey Daily Pipeline
 
 on:
-  schedule:
-    - cron: "0 3 * * 1-6"  # 3am UTC = 6am EAT Monday–Saturday (Sunday is brief review day)
-  workflow_dispatch:        # Manual trigger from GitHub Actions UI
+  # Pipeline archived 2026-05-14 — schedule disabled
+  # schedule:
+  #   - cron: "0 3 * * 2,4,6"  # 3am UTC = 6am EAT Tuesday, Thursday, Saturday (post days only)
+  workflow_dispatch:        # Manual trigger from GitHub Actions UI (kept for potential revival)
     inputs:
       date_override:
         description: "Run for a specific date (YYYY-MM-DD). Leave blank for today."
